@@ -37,9 +37,9 @@ from . import vcm_helpers
 bl_info = {
     "name": "Vertex Color Master",
     "author": "Andrew Palmer (with contributions from Bartosz Styperek)",
-    "version": (0, 84),
+    "version": (0, 84, 1),
     "blender": (2, 80, 0),
-    "location": "Vertex Paint | View3D > VCM",
+    "location": "3D Viewport > Sidebar > VCM",
     "description": "Tools for manipulating vertex color data.",
     "warning": "",
     "doc_url": "https://github.com/andyp123/blender_vertex_color_master",

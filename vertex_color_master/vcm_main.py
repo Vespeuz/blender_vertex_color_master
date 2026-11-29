@@ -27,7 +27,8 @@ from .vcm_helpers import rgb_to_luminosity
 class VertexColorMasterProperties(bpy.types.PropertyGroup):
 
     def update_active_channels(self, context):
-        if self.use_grayscale or not self.match_brush_to_active_channels:
+        brush = context.tool_settings.vertex_paint.brush
+        if brush is None or self.use_grayscale or not self.match_brush_to_active_channels:
             return None
 
         active_channels = self.active_channels
@@ -41,12 +42,14 @@ class VertexColorMasterProperties(bpy.types.PropertyGroup):
         if blue_id in active_channels:
             draw_color[2] = 1.0
 
-        context.tool_settings.vertex_paint.brush.color = draw_color
+        brush.color = draw_color
 
         return None
 
     def update_brush_value_isolate(self, context):
         brush = context.tool_settings.vertex_paint.brush
+        if brush is None:
+            return
         v1 = self.brush_value_isolate
         v2 = self.brush_secondary_value_isolate
         brush.color = Color((v1, v1, v1))
@@ -56,6 +59,8 @@ class VertexColorMasterProperties(bpy.types.PropertyGroup):
 
     def toggle_grayscale(self, context):
         brush = context.tool_settings.vertex_paint.brush
+        if brush is None:
+            return
 
         if self.use_grayscale:
             self.brush_color = brush.color

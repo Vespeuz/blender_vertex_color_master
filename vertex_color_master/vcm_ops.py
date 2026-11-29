@@ -69,9 +69,6 @@ class VERTEXCOLORMASTER_OT_Gradient(bpy.types.Operator):
 
     _handle = None
 
-    line_shader = gpu.shader.from_builtin('SMOOTH_COLOR' if bpy.app.version >= (4,0) else '2D_SMOOTH_COLOR')
-    circle_shader = gpu.shader.from_builtin('UNIFORM_COLOR' if bpy.app.version >= (4,0) else '2D_UNIFORM_COLOR')
-
     start_color: FloatVectorProperty(
         name="Start Color",
         subtype='COLOR',
@@ -293,12 +290,20 @@ class VERTEXCOLORMASTER_OT_Gradient(bpy.types.Operator):
         return {'FINISHED'}
 
     def invoke(self, context, event):
-        if context.area.type == 'VIEW_3D':
-            context.window_manager.modal_handler_add(self)
-            return {'RUNNING_MODAL'}
-        else:
+        if context.area is None or context.area.type != 'VIEW_3D' or bpy.app.background:
             self.report({'WARNING'}, "View3D not found, cannot run operator")
             return {'CANCELLED'}
+
+        if context.tool_settings.vertex_paint.brush is None:
+            self.report({'WARNING'}, "Select a Vertex Paint brush before drawing a gradient")
+            return {'CANCELLED'}
+
+        shader_prefix = '' if bpy.app.version >= (4, 0) else '2D_'
+        self.line_shader = gpu.shader.from_builtin(shader_prefix + 'SMOOTH_COLOR')
+        self.circle_shader = (gpu.shader.from_builtin(shader_prefix + 'UNIFORM_COLOR')
+                              if self.circular_gradient else None)
+        context.window_manager.modal_handler_add(self)
+        return {'RUNNING_MODAL'}
 
 
 # Partly based on code by Bartosz Styperek
@@ -1187,33 +1192,41 @@ class VERTEXCOLORMASTER_OT_IsolateChannel(bpy.types.Operator):
 
     def execute(self, context):
         settings = context.scene.vertex_color_master_settings
-        obj = context.active_object
-        mesh = obj.data
+        mesh = context.active_object.data
+        layers = mesh.vertex_colors
+        source = layers.active
+        if source is None:
+            self.report({'WARNING'}, "Mesh has no active vertex color layer to isolate.")
+            return {'CANCELLED'}
 
-        if not mesh.vertex_colors:
-            self.report({'ERROR'}, "Mesh has no vertex color layer to isolate.")
-            return {'FINISHED'}
+        source_name = source.name
+        isolated_name = f"{isolate_mode_name_prefix}_{self.src_channel_id}_{source_name}"
+        if isolated_name in getattr(mesh, 'attributes', layers):
+            self.report({'WARNING'}, f"An attribute named '{isolated_name}' already exists.")
+            return {'CANCELLED'}
 
-        # get the vcol and channel to isolate
-        # create empty vcol using name template
-        vcol = mesh.vertex_colors.active
-        iso_vcol_id = "{0}_{1}_{2}".format(isolate_mode_name_prefix, self.src_channel_id, vcol.name)
-        if iso_vcol_id in mesh.vertex_colors:
-            error = "{0} Channel has already been isolated to {1}. Apply or Discard before isolating again.".format(self.src_channel_id, iso_vcol_id)
-            self.report({'ERROR'}, error)
-            return {'FINISHED'}
+        existing_names = set(layers.keys())
+        # Blender 5.2 may return the active layer from new(). Look up both layers by name.
+        layers.new(name=isolated_name, do_init=False)
+        isolated = layers.get(isolated_name)
+        if isolated is None:
+            # Blender can truncate a long name when creating the layer.
+            for name in set(layers.keys()) - existing_names:
+                layers.remove(layers[name])
+            layers.active = layers[source_name]
+            self.report({'WARNING'}, "Could not create the temporary color layer with its full name.")
+            return {'CANCELLED'}
 
-        iso_vcol = mesh.vertex_colors.new()
-        iso_vcol.name = iso_vcol_id
         channel_idx = channel_id_to_idx(self.src_channel_id)
-
-        copy_channel(mesh, vcol, iso_vcol, channel_idx, channel_idx, dst_all_channels=True, alpha_mode='FILL')
-        mesh.vertex_colors.active = iso_vcol
+        copy_channel(mesh, layers[source_name], isolated, channel_idx, channel_idx,
+                     dst_all_channels=True, alpha_mode='FILL')
+        layers.active = isolated
         brush = context.tool_settings.vertex_paint.brush
-        settings.brush_color = brush.color
-        settings.brush_secondary_color = brush.secondary_color
-        brush.color = [settings.brush_value_isolate] * 3
-        brush.secondary_color = [settings.brush_secondary_value_isolate] * 3
+        if brush is not None:
+            settings.brush_color = brush.color
+            settings.brush_secondary_color = brush.secondary_color
+            brush.color = [settings.brush_value_isolate] * 3
+            brush.secondary_color = [settings.brush_secondary_value_isolate] * 3
 
         return {'FINISHED'}
 
@@ -1242,31 +1255,28 @@ class VERTEXCOLORMASTER_OT_ApplyIsolatedChannel(bpy.types.Operator):
     def execute(self, context):
         settings = context.scene.vertex_color_master_settings
         mesh = context.active_object.data
+        layers = mesh.vertex_colors
+        isolated = layers.active
+        source_name, channel_id = get_isolated_channel_ids(isolated)
 
-        iso_vcol = mesh.vertex_colors.active
+        if not self.discard:
+            source = layers.get(source_name)
+            if source is None:
+                self.report({'WARNING'}, f"Restore the color layer named '{source_name}' before applying.")
+                return {'CANCELLED'}
+
+            # The temporary layer is grayscale, so red holds the edited value.
+            copy_channel(mesh, isolated, source, 0, channel_id_to_idx(channel_id))
+
+        layers.remove(isolated)
+        source = layers.get(source_name)
+        if source is not None:
+            layers.active = source
 
         brush = context.tool_settings.vertex_paint.brush
-        brush.color = settings.brush_color
-        brush.secondary_color = settings.brush_secondary_color
-
-        if self.discard:
-            mesh.vertex_colors.remove(iso_vcol)
-            return {'FINISHED'}
-
-        vcol_info = get_isolated_channel_ids(iso_vcol)
-
-        vcol = mesh.vertex_colors[vcol_info[0]]
-        channel_idx = channel_id_to_idx(vcol_info[1])
-
-        if vcol is None:
-            error = "Mesh has no vertex color layer named '{0}'. Was it renamed or deleted?".format(vcol_info[0])
-            self.report({'ERROR'}, error)
-            return {'FINISHED'}
-
-        # assuming iso_vcol has only grayscale data, RGB are equal, so copy from R
-        copy_channel(mesh, iso_vcol, vcol, 0, channel_idx)
-        mesh.vertex_colors.active = vcol
-        mesh.vertex_colors.remove(iso_vcol)
+        if brush is not None:
+            brush.color = settings.brush_color
+            brush.secondary_color = settings.brush_secondary_color
 
         return {'FINISHED'}
 

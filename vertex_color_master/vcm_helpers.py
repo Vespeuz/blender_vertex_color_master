@@ -55,15 +55,11 @@ def get_active_channel_mask(active_channels):
 
 
 def get_isolated_channel_ids(vcol):
-    vcol_id = vcol.name
-    prefix = isolate_mode_name_prefix
-    prefix_len = len(prefix)
-
-    if vcol_id.startswith(prefix) and len(vcol_id) > prefix_len + 3:
-        iso_vcol_id = vcol_id[prefix_len + 3:] # get vcol id from end of string
-        iso_channel_id = vcol_id[prefix_len + 1] # get channel id
-        if iso_channel_id in valid_channel_ids:
-            return [iso_vcol_id, iso_channel_id]
+    prefix = isolate_mode_name_prefix + '_'
+    if vcol is not None and vcol.name.startswith(prefix):
+        channel_id, _, source_name = vcol.name[len(prefix):].partition('_')
+        if channel_id in valid_channel_ids and source_name:
+            return [source_name, channel_id]
 
     return None
 

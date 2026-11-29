@@ -34,22 +34,37 @@ class VERTEXCOLORMASTER_PT_MainPanel(bpy.types.Panel):
     bl_idname = 'VERTEXCOLORMASTER_PT_MainPanel'
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
-    bl_category =  'VCM'
-    bl_context = 'vertexpaint'
-    # bl_options = {'DEFAULT_CLOSED'}
+    bl_category = 'VCM'
+
+    @classmethod
+    def poll(cls, context):
+        obj = context.active_object
+        return obj is not None and obj.type == 'MESH' and obj.mode in {'OBJECT', 'VERTEX_PAINT'}
 
     def draw(self, context):
         layout = self.layout
         obj = context.active_object
-        settings = context.scene.vertex_color_master_settings
-
-        if not obj.data.vertex_colors.active:
-            layout.label(text="No active vertex color layer")
+        if obj.mode == 'OBJECT':
+            layout.operator('object.mode_set', text="Enter Vertex Paint").mode = 'VERTEX_PAINT'
             return
 
-        # use active mesh active vcol layer name to determine whether or not
-        # should we be in isolate mode or not
-        isolate = get_isolated_channel_ids(obj.data.vertex_colors.active)
+        mesh = obj.data
+        active_layer = mesh.vertex_colors.active
+        if active_layer is None:
+            if hasattr(mesh, 'color_attributes'):
+                layout.label(text="Select a Face Corner / Byte Color layer")
+                row = layout.row()
+                row.operator_context = 'EXEC_DEFAULT'
+                add_color = row.operator('geometry.color_attribute_add', text="Add VCM Color Layer")
+                add_color.name = 'VCM Color'
+                add_color.domain = 'CORNER'
+                add_color.data_type = 'BYTE_COLOR'
+            else:
+                layout.operator('mesh.vertex_color_add', text="Add VCM Color Layer")
+            return
+
+        settings = context.scene.vertex_color_master_settings
+        isolate = get_isolated_channel_ids(active_layer)
         if isolate is not None:
             return self.draw_isolate_mode_layout(context, obj, isolate[0], isolate[1], settings)
 
@@ -96,8 +111,8 @@ class VERTEXCOLORMASTER_MT_PieMain(Menu):
     @classmethod
     def poll(cls, context):
         obj = context.active_object
-        # FIXME: this is not working for some reason...
-        return obj is not None # and obj.mode is 'VERTEX_PAINT'
+        return (obj is not None and obj.type == 'MESH' and obj.mode == 'VERTEX_PAINT'
+                and obj.data.vertex_colors.active is not None)
 
     def draw(self, context):
         layout = self.layout
@@ -146,6 +161,9 @@ def draw_brush_settings(context, layout, obj, settings, mode='STANDARD', pie=Fal
     if pie:
         row.emboss = 'RADIAL_MENU'
     row.label(text="Brush Settings")
+    if brush is None:
+        col.label(text="Select a Vertex Paint brush")
+        return
 
     if mode == 'STANDARD' and not pie:
         row = col.row(align=False)

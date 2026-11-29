@@ -1,10 +1,14 @@
 # Vertex Color Master for Blender
 
-> __Warning:__ This addon does not work well from **Blender 3.2 to 3.6** due to internal changes in vertex attributes in Blender. However, there is currently an [0.9.0 alpha release](https://github.com/andyp123/blender_vertex_color_master/releases/tag/v0.9.0alpha) available that should work with **Blender 4.0+**. This alpha release has some issues (notably the redo panel) that may be fixed in the future, but I can't make any guarantees due to other commitments.
-
-> Users with **Blender 3.1** and prior should be fine using the much older [0.8.4 release](https://github.com/andyp123/blender_vertex_color_master/releases/tag/v0.84).
-
 An add-on for [Blender](https://www.blender.org/) that adds numerous features to assist working with vertex colors.
+
+## Blender compatibility
+
+This fork updates Vertex Color Master for Blender 5.x. Version **0.84.1** was tested on **Blender 5.2.0 LTS** for installation, activation after restart, the VCM sidebar, and RGBA channel isolation. **Blender 5.3**, the current stable release, supports this legacy add-on format. Its API documentation was reviewed, and runtime testing is pending. See the [Blender 5.3 add-on documentation](https://docs.blender.org/manual/en/5.3/advanced/extensions/addons.html).
+
+Use a **Face Corner / Byte Color** layer for the channel tools. If your active layer uses a different format, **Add VCM Color Layer** creates a separate layer and preserves the existing one. The legacy Mix and Blur brush shortcuts and normal transfers still need compatibility updates.
+
+For earlier Blender versions, see the [upstream releases](https://github.com/andyp123/blender_vertex_color_master/releases).
 
 ## Contents
 1. [Installation](#installation)
@@ -18,11 +22,10 @@ An add-on for [Blender](https://www.blender.org/) that adds numerous features to
 
 <a name="installation"></a>
 ## Installation
-__Note:__ This add-on requires [Blender 2.80](https://builder.blender.org/download/) or above. There is an older release compatible with Blender 2.79 available [here](https://github.com/andyp123/blender_vertex_color_master/releases/tag/v0.75).
-1. Download the latest release from GitHub [here](https://github.com/andyp123/blender_vertex_color_master/releases).
-2. In Blender, open the Preferences window (Edit>Preferences) and select the Add-ons tab.
-3. Press the 'Install...' button and select the .zip file you downloaded.
-4. Enable the add-on and save preferences if you want it to always be available.
+
+1. From a checkout of this fork, run `python -m zipfile -c Vertex_Color_Master.zip vertex_color_master` to package the add-on.
+2. In Blender, open **Edit → Preferences → Add-ons** and choose **Install from Disk** from the dropdown menu.
+3. Select `Vertex_Color_Master.zip`, enable **Vertex Color Master**, and save preferences.
 
 ---
 
@@ -32,7 +35,7 @@ This add-on is mostly designed for people who use vertex colors as extra non-col
 
 One of the key features of the addon is its [isolate workflow](#Isolate-Active-Channel), which allows the user to isolate a single channel (R,G,B or A) of vertex color data and work on it using all the usual vertex paint tools. The [data transfer](#data_transfer) features can then be used to pack different vertex color data into single channels, with the [remap](#Remap) and [posterize](#Posterize) functions helping to ensure the data is in specific ranges.
 
-The add-on will appear in the details panel (press 'n' to open) to the right of the 3D view when in vertex paint mode as shown in the following image.
+Select a mesh and press **N** in the 3D Viewport to open the sidebar. Open the **VCM** tab and click **Enter Vertex Paint** to access the channel tools.
 
 ![Vertex Color Master UI](https://raw.githubusercontent.com/andyp123/blender_vertex_color_master/master/README_img/standard_menu.png)
 
